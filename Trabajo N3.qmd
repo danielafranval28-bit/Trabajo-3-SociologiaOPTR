@@ -1,0 +1,121 @@
+---
+title: "Trabajo N3: Malestar subjetivo y confianza en el gobierno en Chile"
+subtitle: "Análisis Secundario basado en el Estudio Longitudinal Social de Chile (ELSOC 2022)"
+author: Daniela Parra
+format: html
+editor: visual
+---
+
+## Introducción
+
+Este trabajo analiza la influencia del malestar subjetivo sobre los niveles de confianza institucional en Chile a partir de la base de datos ELSOC 2022. La investigación busca responder cómo varía esta confianza según el nivel de desánimo y afectos negativos declarados por las personas. Se plantea como hipótesis que, a mayor malestar subjetivo individual, menor será la confianza en las instituciones políticas del país. En esta tercera entrega se retoma el análisis descriptivo del Trabajo 2 y se incorpora el estudio de asociación entre variables, junto con la construcción de un índice de confianza institucional y su consistencia interna mediante el cálculo de Alfa de Cronbach.
+
+Dando una perspectiva sociológica, el malestar subjetivo influye de forma directa en cómo la ciudadanía evalúa las problemáticas sociales y la legitimidad de sus autoridades (Muratori et al., 2015). Al mismo tiempo, la confianza institucional no opera de manera aislada, sino que se co-construye a partir de marcos interpretativos cotidianos dentro del espacio social (van Dijk, 2016).
+
+**Datos y Metodología** Para cumplir con los objetivos de la investigación, se seleccionó una submuestra depurada de la base de datos de la encuesta ELSOC 2022, la cual cuenta con representatividad nacional de la población urbana en Chile. Las variables centrales seleccionadas para este análisis corresponden a:
+
+*1. Malestar Subjetivo (m01):* Variable utilizada como predictor principal, que evalúa la autopercepción del malestar, la carga de estrés o la insatisfacción general del individuo con su situación vital. [*2.*]{.underline} *Confianza Institucional (f05):* Se seleccionó la batería de confianza en las instituciones que incluye tres dimensiones específicas (f05_01, f05_02, y f05_03). Estas variables miden el grado de confianza en componentes clave del aparato público y social, y han sido utilizadas para la construcción de un indicador sintético y promediado de la confianza sistémica.
+
+A continuación, se ejecuta el bloque de código que automatiza la carga y limpieza de datos directamente en el entorno de Quarto.
+
+```{r}
+#| label: preparacion-datos
+#| echo: false
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(haven)
+library(psych)
+library(knitr)
+
+# 1. 
+elsoc_2022 <- read_dta(file.choose())
+
+# 2. 
+data_p <- elsoc_2022 %>% 
+  transmute(
+    malestar = as.numeric(m01),       
+    conf_1   = as.numeric(f05_01),    
+    conf_2   = as.numeric(f05_02),
+    conf_3   = as.numeric(f05_03)
+  ) %>% 
+
+  mutate(across(everything(), ~ ifelse(.x < 0, NA, .x))) %>% 
+  na.omit()
+
+# 3. 
+confianza_institucional <- data_p %>% select(conf_1, conf_2, conf_3)
+data_p$indice_confianza <- rowMeans(confianza_institucional, na.rm = TRUE)
+```
+
+## Consistencia Interna: Alfa de Cronbach
+
+Antes de proceder con los análisis relacionales, es un requisito metodológico fundamental evaluar si las tres variables de la batería `f05` presentan una consistencia interna suficiente para ser tratadas como un único constructo teórico unidimensional (el índice de confianza institucional).
+
+A continuación, se despliega el cálculo del coeficiente de fiabilidad:
+
+```{r}
+#| label: alfa-cronbach
+#| echo: true
+
+alfa <- psych::alpha(confianza_institucional)
+alfa$total$raw_alpha
+```
+
+El coeficiente Alfa de Cronbach obtenido es de **0.63**. En el ámbito de la investigación social, un valor que supera el umbral de 0.60 es catalogado como una consistencia interna moderada y metodológicamente aceptable. Esto valida estadísticamente que las variables seleccionadas convergen en el mismo constructo latente, permitiendo el uso legítimo de la variable compuesta `indice_confianza` en los modelos subsecuentes.
+
+## Análisis Descriptivo
+
+Para observar el comportamiento general de la muestra analizada tras la eliminación de los casos perdidos por no-respuesta, la Tabla 1 expone los promedios y las tendencias centrales de nuestras variables operacionalizadas.
+
+```{r}
+#| label: tabla-descriptiva
+#| echo: false
+
+resumen <- data_p %>% 
+  summarise(
+    `Promedio Malestar (m01)` = mean(malestar, na.rm = TRUE),
+    `Promedio Confianza (Índice)` = mean(indice_confianza, na.rm = TRUE)
+  )
+
+kable(resumen, digits = 2, caption = "Tabla 1: Promedios generales de las variables de estudio")
+```
+
+## Análisis de Asociación Visual
+
+Con el fin de explorar la distribución conjunta y la dirección de la relación entre el malestar experimentado y la evaluación institucional, se presenta un gráfico de dispersión. Para mitigar la superposición de observaciones típica de las escalas Likert, se aplica un leve desfase (*jitter*). La línea roja traza la estimación lineal de la relación.
+
+```{r}
+#| label: grafico-asociacion
+#| echo: false
+#| warning: false
+
+ggplot(data_p, aes(x = malestar, y = indice_confianza)) +
+  geom_jitter(alpha = 0.2, color = "lightblue", width = 0.2, height = 0.2) + 
+  geom_smooth(method = "lm", color = "purple", se = FALSE, size = 1) + 
+  labs(
+    title = "Gráfico 1: Asociación entre Malestar Subjetivo y Confianza Institucional",
+    x = "Nivel de Malestar Subjetivo (Variable m01)",
+    y = "Índice de Confianza Institucional (Promedio f05)"
+  ) +
+  theme_minimal()
+```
+
+## Modelo de Regresión Lineal
+
+Para contrastar formalmente la hipótesis de investigación y cuantificar el efecto del malestar subjetivo sobre los niveles de confianza, se estimó un modelo de regresión lineal simple mediante Mínimos Cuadrados Ordinarios (MCO).
+
+```{r}
+#| label: modelo-regresion
+#| echo: false
+
+modelo <- lm(indice_confianza ~ malestar, data = data_p)
+summary(modelo)
+```
+
+## Conclusiones:
+
+Los resultados estadísticos obtenidos ofrecen evidencia empírica valiosa para la discusión sobre el estado de la cohesión social en Chile. En primer lugar, la estimación del modelo de regresión lineal permite evaluar la magnitud y significancia del efecto del malestar subjetivo sobre la confianza. La persistencia de una tendencia con pendiente negativa (visible en el Gráfico 1) sugiere que el descontento y la tensión interna vivida por los sujetos se desplaza de forma sistemática hacia una visión crítica de las instituciones formales.
+
+Desde una lectura sociológica, este hallazgo corrobora que las fallas en la provisión de certezas vitales y la percepción de desprotección social terminan por horadar las bases de la legitimidad sistémica. El malestar privado, por tanto, se politiza indirectamente al traducirse en desconfianza hacia los actores institucionales que debiesen garantizar la integración y el bienestar colectivo. Estos resultados relevan la urgencia de diseñar políticas públicas que no solo apunten a indicadores macroeconómicos estables, sino que atiendan el malestar subjetivo como un factor estratégico y crítico para la sostenibilidad democrática del país.
